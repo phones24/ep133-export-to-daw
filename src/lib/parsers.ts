@@ -102,7 +102,7 @@ function genPadFileName(group: string, pad: number) {
   return `pads/${group}/p${String(pad).padStart(2, '0')}`;
 }
 
-export function decodePadPitch(coarseByte: number, fineByte: number) {
+export function decodePadPitch(coarseByte: number, fineByte: number = 0) {
   const coarse = coarseByte > 127 ? coarseByte - 256 : coarseByte;
   const fine = fineByte > 127 ? fineByte - 256 : fineByte;
   return Math.max(-12, Math.min(12, coarse + fine / 100));
