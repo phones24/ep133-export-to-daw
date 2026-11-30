@@ -80,7 +80,7 @@ function useDroppedFile() {
             store.set(unzippedBackupAtom, unzipped);
 
             // Read backup metadata
-            const metaFile = unzipped.file('meta.json');
+            const metaFile = unzipped.file('meta.json') || unzipped.file('/meta.json');
             if (metaFile) {
               try {
                 const metaText = await metaFile.async('text');
