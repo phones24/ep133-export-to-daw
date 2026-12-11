@@ -133,6 +133,8 @@ async function buildMidiClip(
     });
   });
 
+  midiClip.Notes.NoteIdGenerator.NextId['@Value'] = Math.max(_noteId, 1);
+
   return midiClip;
 }
 

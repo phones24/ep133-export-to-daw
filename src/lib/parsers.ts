@@ -11,7 +11,7 @@ import {
   ScenesSettings,
   Sound,
 } from '../types/types';
-import { GROUPS, NOTE_NAMES, PADS, SKU_EP40 } from './constants';
+import { GROUPS, NOTE_NAMES, PADS } from './constants';
 import { parseWavMetadata } from './exporters/utils';
 import { getFileMetadata, getFileNodeByPath } from './midi/fs';
 import { TESoundMetadata } from './midi/types';
@@ -200,8 +200,71 @@ export function collectPads(files: TarFile[], sounds: Sound[]) {
   return result;
 }
 
-function parsePatterns(data: Uint8Array, startOffset: number = 4) {
-  const chunks = chunkArray(data, 8, startOffset);
+function splitPatternEvents(data: Uint8Array): Uint8Array[] {
+  if (data.length < 4) {
+    console.warn('Unsupported or truncated pattern header');
+    return [];
+  }
+
+  if (data[0] === 0) {
+    const count = (data[3] << 8) + data[2];
+    if (data.length !== 4 + count * 8) {
+      console.warn('Pattern record count does not match its length');
+      return [];
+    }
+    return chunkArray(data, 8, 4);
+  }
+
+  if (data[0] === 1 && data[2] === 255 && data[3] === 255 && data.length >= 6) {
+    const count = (data[5] << 8) + data[4];
+    if (data.length !== 6 + count * 8) {
+      console.warn('Pattern record count does not match its length');
+      return [];
+    }
+    return chunkArray(data, 8, 6);
+  }
+
+  if (data[0] === 1) {
+    const count = (data[3] << 8) + data[2];
+    const chunks: Uint8Array[] = [];
+    let offset = 4;
+
+    while (offset < data.length) {
+      if (offset + 2 >= data.length) {
+        console.warn(`Truncated compact pattern event at offset ${offset}`);
+        return [];
+      }
+
+      const kind = data[offset + 2] % 8;
+      const size = kind === 0 ? 7 : kind === 1 ? 6 : 0;
+      if (size === 0) {
+        console.warn(`Unknown pattern event type ${kind} at offset ${offset}`);
+        return [];
+      }
+
+      if (offset + size > data.length) {
+        console.warn(`Truncated compact pattern event at offset ${offset}`);
+        return [];
+      }
+
+      chunks.push(data.slice(offset, offset + size));
+      offset += size;
+    }
+
+    if (chunks.length !== count || offset !== data.length) {
+      console.warn('Pattern record count does not match its length');
+      return [];
+    }
+
+    return chunks;
+  }
+
+  console.warn(`Unsupported pattern version ${data[0]}`);
+  return [];
+}
+
+function parsePatterns(data: Uint8Array) {
+  const chunks = splitPatternEvents(data);
   const notes: Record<number, Note[]> = {};
 
   chunks.forEach((chunk) => {
@@ -253,7 +316,7 @@ function getPatternsForScene(scenesIntermediate: IntermediateScenes, scenePatter
   return patterns;
 }
 
-export function collectScenesAndPatterns(files: TarFile[], sku: string) {
+export function collectScenesAndPatterns(files: TarFile[], _sku: string) {
   const scenesIntermediateData: IntermediateScenes = {};
   const scenes: Record<string, Scene> = {};
   const scenePatternUsage: Record<string, SceneMeta> = {};
@@ -311,7 +374,7 @@ export function collectScenesAndPatterns(files: TarFile[], sku: string) {
       ...scenesIntermediateData[sceneIndex],
       groups: {
         ...scenesIntermediateData[sceneIndex].groups,
-        [group]: parsePatterns(file.data, sku === SKU_EP40 ? 6 : 4), // EP-40 has 6-byte header
+        [group]: parsePatterns(file.data),
       },
     };
   }
