@@ -9,8 +9,11 @@ import SelectField from '~/components/form/SelectField';
 import IconFile from '~/components/icons/file.svg?react';
 import Button from '~/components/ui/Button';
 import Dialog from '~/components/ui/Dialog';
+import useCanRecordGroupAudio from '~/hooks/useCanRecordGroupAudio';
 import useExportProject, { EXPORT_FORMATS } from '~/hooks/useExportProject';
+import useGroupAudioPasses from '~/hooks/useGroupAudioPasses';
 import { usePersistedFormValues } from '~/hooks/usePersistedFormValues';
+import { GroupAudioError } from '~/hooks/useStemRecorder';
 import { ExportFormatId } from '~/types/types';
 import ExportOptions from './ExportOptions';
 import ExportScenes from './ExportScenes';
@@ -29,6 +32,8 @@ const NOTES: Record<ExportFormatId, string> = {
   reaper: `Only basic sampler features are supported`,
   xm: `Samples are embedded as mono 16-bit FastTracker 2 instruments. Timing is quantized to XM ticks. Time-stretching, filters and send effects are not supported.`,
 };
+
+const GROUP_AUDIO_NOTE = `The audio tracks are real recordings of the device, so they sound like it. Each group is recorded separately, so effects that react to the full mix, like the compressor, can differ slightly. The muted MIDI tracks only approximate the sound.`;
 
 function ExportProjectDialog({
   open,
@@ -55,6 +60,8 @@ function ExportProjectDialog({
       sendEffects: true,
       allScenes: true,
       selectedScenes: [],
+      recordGroupAudio: false,
+      scratchProjectId: '',
     },
   });
 
@@ -65,7 +72,13 @@ function ExportProjectDialog({
   const allScenes = useWatch({ control: form.control, name: 'allScenes' });
   const selectedScenes = useWatch({ control: form.control, name: 'selectedScenes' });
   const trimmedName = (projectName ?? '').trim();
-  const canExport = (allScenes || (selectedScenes?.length ?? 0) > 0) && trimmedName.length > 0;
+  const recordGroupAudio = useWatch({ control: form.control, name: 'recordGroupAudio' });
+  const scratchProjectId = useWatch({ control: form.control, name: 'scratchProjectId' });
+  const canRecordGroupAudio = useCanRecordGroupAudio();
+  const groupAudioPasses = useGroupAudioPasses(allScenes, selectedScenes);
+  const willRecord =
+    format === 'ableton' && recordGroupAudio && canRecordGroupAudio && groupAudioPasses.length > 0;
+  const needsScratchProject = willRecord && (!scratchProjectId || scratchProjectId === projectId);
 
   const {
     startExport,
@@ -77,12 +90,20 @@ function ExportProjectDialog({
     result,
     error,
     sampleReport,
+    groupAudio,
   } = useExportProject();
+  const isDeviceLocked = groupAudio.isBusy || groupAudio.unrestoredProjectId !== null;
+  const canExport =
+    (allScenes || (selectedScenes?.length ?? 0) > 0) &&
+    trimmedName.length > 0 &&
+    !needsScratchProject &&
+    !isDeviceLocked;
   const [_, openFeedbackDialog] = useAtom(feedbackDialogAtom);
 
   const handleExport = form.handleSubmit(async (values) => {
     await startExport({
       ...values,
+      recordGroupAudio: willRecord,
       projectName: values.projectName.trim(),
     });
   });
@@ -93,7 +114,12 @@ function ExportProjectDialog({
 
   return (
     <FormProvider {...form}>
-      <Dialog isOpen={open} onClose={() => onOpenChange(false)} className="min-w-200 max-w-175">
+      <Dialog
+        isOpen={open}
+        onClose={() => onOpenChange(false)}
+        preventClose={isDeviceLocked}
+        className="min-w-200 max-w-175"
+      >
         <div className="flex flex-col gap-2 min-w-150">
           <h3 className="text-lg font-semibold">Export</h3>
           <SelectField name="format" disabled={isPending} className="mr-auto mb-4">
@@ -119,7 +145,9 @@ function ExportProjectDialog({
           {NOTES[format] && (
             <div className="mt-4">
               <h3 className="text-lg font-semibold">Notes</h3>
-              <div className="text-sm whitespace-pre-line">{NOTES[format]}</div>
+              <div className="text-sm whitespace-pre-line">
+                {willRecord ? GROUP_AUDIO_NOTE : NOTES[format]}
+              </div>
             </div>
           )}
 
@@ -195,13 +223,40 @@ function ExportProjectDialog({
             </div>
           )}
 
+          {groupAudio.warnings.length > 0 && (
+            <div className="mt-4 bg-yellow-100 border border-yellow-400 text-yellow-800 px-3 py-2 text-sm">
+              {groupAudio.warnings.map((warning) => (
+                <p key={warning}>{warning}</p>
+              ))}
+            </div>
+          )}
+
+          {groupAudio.unrestoredProjectId !== null && (
+            <div className="mt-4 bg-yellow-100 border border-yellow-400 text-yellow-800 px-3 py-2 text-sm flex gap-4 items-center">
+              <span>
+                Project {groupAudio.unrestoredProjectId} still holds the temporary copy. If the
+                device is stuck, turn it off and on first, then restore the slot.
+              </span>
+              <Button
+                size="sm"
+                className="shrink-0"
+                onClick={groupAudio.restore}
+                disabled={groupAudio.isBusy}
+              >
+                {groupAudio.isBusy ? 'Restoring...' : 'Restore slot'}
+              </Button>
+            </div>
+          )}
+
           {error && (
             <div className="my-4 bg-red-100/50 p-4">
               <h3 className="text-lg font-semibold text-center">Error</h3>
               <p className="text-sm text-red-500 text-center">
-                Opps, that's not good. Hope the error tracking system helps me to find the problem.
+                {error instanceof GroupAudioError
+                  ? error.message
+                  : `Opps, that's not good. Hope the error tracking system helps me to find the problem.
                 If you can, please submit an error report - it really helps me fix things faster.
-                Thanks!
+                Thanks!`}
               </p>
               <div className="text-center mt-5"></div>
             </div>
@@ -217,7 +272,11 @@ function ExportProjectDialog({
               Cancel
             </Button>
           ) : (
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button
+              variant="secondary"
+              disabled={isDeviceLocked}
+              onClick={() => onOpenChange(false)}
+            >
               Close
             </Button>
           )}

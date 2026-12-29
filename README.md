@@ -33,6 +33,7 @@ Check the project blog here: https://ko-fi.com/phones24
   - FX send/return
   - Track grouping: 4 groups, same as on the device
   - Any group can be exported as a Drum Rack track
+  - Real audio of each group, recorded from the device over USB (EP-133 only, see [below](#real-group-audio))
 - DAWproject (universal DAW format created by Bitwig):
   - Export as arrangements with clips
   - Includes archived samples
@@ -53,8 +54,32 @@ Check the project blog here: https://ko-fi.com/phones24
 - Works offline (Progressive Web App)
 
 
+## Real group audio
+
+Ableton projects can include the actual sound of the device: one audio track per group (A, B, C, D), with effects and fader automation, on top of the MIDI tracks. The MIDI tracks keep their notes and samplers but are muted.
+
+The device only streams one stereo mix over USB, so the tool plays every scene once per group, with the other groups silenced, and records each pass in real time.
+
+You need an EP-133 with OS 2.5 or newer, connected via USB, and a browser that is allowed to use the microphone (that is how it records USB audio).
+
+1. Make a full backup with the EP Sample Tool.
+2. Set MIDI clock to IN on the device: press SHIFT + ERASE, type 101, press ENTER.
+3. Load the project, click Export and choose Ableton.
+4. Tick "Record real audio of each group" and select an empty project slot for the temporary copy.
+5. Click Export and don't touch the device until it's done.
+6. Set MIDI clock back to off (SHIFT + ERASE, 100) if you don't need it.
+
+Good to know:
+
+- The selected slot is **temporarily overwritten**. Its content is downloaded as a `.tar` backup first and restored after recording. If restoring fails, the export dialog shows a "Restore slot" button.
+- Each group is recorded on its own, so effects that react to the full mix, like the compressor, can sound slightly different.
+- Arrangements loop like scenes do on the device. Effect tails are cut at the end of each scene, but the audio files contain 2 more seconds.
+
+
 ## Latest news
 
+- [29/12/2026] ABLETON: Real audio of each group, recorded over USB (EP-133)
+- [29/12/2026] Fixed downloading of long samples (more than ~166 KB)
 - [18/05/2026] Fixed custom scenes name handling + pak/ppak loading
 - [20/03/2026] Custom project name + "Export all samples" option
 - [05/01/2026] Export individual scenes

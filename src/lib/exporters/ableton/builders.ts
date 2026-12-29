@@ -6,9 +6,10 @@ import {
   ProjectRawData,
   ProjectSettings,
 } from '../../../types/types';
-import { EFFECTS } from '../../constants';
+import { EFFECTS, GROUPS } from '../../constants';
 import abletonTransformer, { AblClip, AblScene, AblTrack } from '../../transformers/ableton';
 import { getQuarterNotesPerBar } from '../utils';
+import { buildGroupAudioTrack } from './groupAudio';
 import { ALSDrumBranch } from './types/drumBranch';
 import { ALSDrumRack } from './types/drumRack';
 import { ALSChorus } from './types/effectChorus';
@@ -42,6 +43,7 @@ let _localTrackColor = -1;
 let _localGroupTrackColor = -1;
 
 const MIN_CLIP_LAUNCHER_SCENES = 8;
+const GROUP_AUDIO_TRACK_ID = 1000;
 
 async function buildMidiClip(
   koClip: AblClip,
@@ -350,6 +352,10 @@ async function buildTrack(
   midiTrack.DeviceChain.DeviceChain.Devices['#'] = [];
   midiTrack.DeviceChain.Mixer.Volume.Manual['@Value'] = koTrack.volume;
 
+  if (exporterParams.groupAudio?.length) {
+    midiTrack.DeviceChain.Mixer.Speaker.Manual['@Value'] = 'false';
+  }
+
   if (koTrack.faderParams[FaderParam.PAN] !== -1) {
     midiTrack.DeviceChain.Mixer.Pan.Manual['@Value'] =
       (koTrack.faderParams[FaderParam.PAN] - 0.5) * 2;
@@ -529,6 +535,37 @@ async function buildTracks(tracks: AblTrack[], maxScenes: number, exporterParams
   return result;
 }
 
+async function buildGroupAudioTracks(
+  scenes: AblScene[],
+  projectData: ProjectRawData,
+  exporterParams: ExporterParams,
+) {
+  const result = [];
+
+  for (const [groupIndex, group] of GROUPS.entries()) {
+    const clips = exporterParams.groupAudio?.filter((clip) => clip.group === group.id) ?? [];
+    if (clips.length === 0) {
+      continue;
+    }
+
+    result.push(
+      await buildGroupAudioTrack({
+        group: group.id,
+        clips,
+        scenes,
+        bpm: projectData.settings.bpm,
+        trackId: GROUP_AUDIO_TRACK_ID + groupIndex,
+        color: 6 + groupIndex,
+        timeSignature: projectData.scenesSettings.timeSignature,
+        forLauncher: !!exporterParams.clips,
+        slotCount: Math.max(MIN_CLIP_LAUNCHER_SCENES, scenes.length),
+      }),
+    );
+  }
+
+  return result;
+}
+
 async function buildReturnTrack(projectData: ProjectRawData, trackId: number = 0) {
   const returnTrackTemplate = await loadTemplate<ALSReturnTrack>('returnTrack');
   const returnTrack = structuredClone(returnTrackTemplate.ReturnTrack);
@@ -649,6 +686,12 @@ export async function buildProject(projectData: ProjectRawData, exporterParams: 
     exporterParams,
   );
 
+  if (exporterParams.groupAudio?.length) {
+    project.Ableton.LiveSet.Tracks['#'].unshift(
+      ...(await buildGroupAudioTracks(transformedData.scenes, projectData, exporterParams)),
+    );
+  }
+
   if (exporterParams.sendEffects) {
     const returnTrack = await buildReturnTrack(
       projectData,
@@ -656,6 +699,14 @@ export async function buildProject(projectData: ProjectRawData, exporterParams: 
     );
 
     project.Ableton.LiveSet.Tracks['#'].push(returnTrack);
+  }
+
+  const songBeats = transformedData.scenes.reduce((total, scene) => total + scene.beats, 0);
+  if (!exporterParams.clips && songBeats > 0) {
+    project.Ableton.LiveSet.Transport.LoopOn['@Value'] = 'true';
+    project.Ableton.LiveSet.Transport.LoopStart['@Value'] = 0;
+    project.Ableton.LiveSet.Transport.LoopLength['@Value'] = songBeats;
+    project.Ableton.LiveSet.Transport.CurrentTime['@Value'] = 0;
   }
 
   if (exporterParams.clips) {

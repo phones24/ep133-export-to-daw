@@ -48,6 +48,10 @@ async function exportAbleton(
     sampleReport = report;
   }
 
+  exporterParams.groupAudio?.forEach((clip) => {
+    zippedProject.file(`${projectName} Project/Samples/Imported/${clip.fileName}`, clip.data);
+  });
+
   progressCallback({ progress: 90, status: 'Bundle everything...' });
 
   const zippedProjectFile = await zippedProject.generateAsync({

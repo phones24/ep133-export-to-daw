@@ -11,11 +11,13 @@ import {
   ExportFormatId,
   ExportResult,
   ExportStatus,
+  GroupAudioClip,
   ProjectRawData,
   SampleReport,
 } from '../types/types';
 import useProject from './useProject';
 import { getCustomSceneNames } from './useSceneName';
+import useStemRecorder, { GroupAudioError } from './useStemRecorder';
 
 export const EXPORT_FORMATS: ExportFormat[] = [
   {
@@ -39,6 +41,8 @@ export const EXPORT_FORMATS: ExportFormat[] = [
     value: 'xm',
   },
 ];
+
+const RECORDING_PROGRESS_SHARE = 0.9;
 
 async function getExporterFn(format: ExportFormatId): Promise<Exporter> {
   switch (format) {
@@ -76,10 +80,17 @@ function useExportProject() {
   const [error, setError] = useState<any>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [sampleReport, setSampleReport] = useState<SampleReport | null>(null);
+  const stemRecorder = useStemRecorder();
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
-  const startExport = async (params: ExporterParams & { format: ExportFormatId }) => {
-    const { format, ...exporterParams } = params;
+  const startExport = async (
+    params: ExporterParams & {
+      format: ExportFormatId;
+      recordGroupAudio?: boolean;
+      scratchProjectId?: string;
+    },
+  ) => {
+    const { format, recordGroupAudio, scratchProjectId, ...exporterParams } = params;
 
     trackEvent('export_start', {
       format,
@@ -109,14 +120,33 @@ function useExportProject() {
         filteredData.scenes.map((s) => s.name),
       );
 
+      let groupAudio: GroupAudioClip[] | undefined;
+      if (format === 'ableton' && recordGroupAudio) {
+        groupAudio = await stemRecorder.record({
+          sourceProjectId: Number(projectId),
+          scratchProjectId: Number(scratchProjectId),
+          scenes: filteredData.scenes.map((scene) => scene.name),
+          expectedArchive: new Uint8Array(await projectRawData.projectFile.arrayBuffer()),
+          signal: controller.signal,
+          onProgress: (progress, status) => {
+            setPercentage(Math.max(1, progress * RECORDING_PROGRESS_SHARE));
+            setPendingStatus(status);
+          },
+        });
+      }
+
       const result = await exportFn(
         projectId,
         filteredData,
         (stat: ExportStatus) => {
-          setPercentage(stat.progress);
+          setPercentage(
+            groupAudio
+              ? 100 * RECORDING_PROGRESS_SHARE + stat.progress * (1 - RECORDING_PROGRESS_SHARE)
+              : stat.progress,
+          );
           setPendingStatus(stat.status);
         },
-        { ...exporterParams, customSceneNames },
+        { ...exporterParams, customSceneNames, groupAudio },
         controller.signal,
       );
 
@@ -136,7 +166,9 @@ function useExportProject() {
 
       console.error(err);
 
-      Sentry.captureException(err);
+      if (!(err instanceof GroupAudioError)) {
+        Sentry.captureException(err);
+      }
 
       setError(err);
       setIsPending(false);
@@ -186,6 +218,7 @@ function useExportProject() {
     result,
     error,
     sampleReport,
+    groupAudio: stemRecorder,
   };
 }
 

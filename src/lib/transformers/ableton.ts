@@ -9,7 +9,7 @@ import {
   ProjectRawData,
   TimeSignature,
 } from '../../types/types';
-import { getSampleName } from '../exporters/utils';
+import { getQuarterNotesPerBar, getSampleName } from '../exporters/utils';
 import { findPad, findSoundByPad, findSoundIdByPad } from '../utils';
 
 export type AblData = {
@@ -53,6 +53,9 @@ export type AblClip = {
 
 export type AblScene = {
   name: string;
+  sourceName: string;
+  startBeat: number;
+  beats: number;
 };
 
 function abletonTransformer(data: ProjectRawData, exporterParams: ExporterParams) {
@@ -62,11 +65,16 @@ function abletonTransformer(data: ProjectRawData, exporterParams: ExporterParams
   const ablScenes: AblScene[] = [];
   let tracks: AblTrack[] = [];
   let offset = 0;
+  const { numerator, denominator } = data.scenesSettings.timeSignature;
+  const beatsPerBar = getQuarterNotesPerBar(numerator, denominator);
 
   scenes.forEach((scene, sceneIndex) => {
     const sceneBars = Math.max(...scene.patterns.map((p) => p.bars));
     const ablScene: AblScene = {
       name: customSceneNames[scene.name] || scene.name,
+      sourceName: scene.name,
+      startBeat: offset * beatsPerBar,
+      beats: sceneBars * beatsPerBar,
     };
 
     scene.patterns.forEach((pattern) => {

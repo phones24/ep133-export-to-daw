@@ -1,3 +1,4 @@
+import type { ALSAudioTrack } from './audioTrack';
 import {
   AutomationTarget,
   LomIdElement,
@@ -322,9 +323,15 @@ interface LiveSet {
   LomId: ValueElement;
   LomIdView: ValueElement;
   Tracks: {
-    '#': (ALSMidiTrack | ALSGroupTrack | ALSReturnTrack)[];
+    '#': (ALSAudioTrack | ALSMidiTrack | ALSGroupTrack | ALSReturnTrack)[];
   };
   MasterTrack: MasterTrack;
+  Transport: {
+    LoopOn: ValueElement;
+    LoopStart: ValueElement;
+    LoopLength: ValueElement;
+    CurrentTime: ValueElement;
+  };
   GroovePool: GroovePool;
   AutomationMode: ValueElement;
   SnapAutomationToGrid: ValueElement;

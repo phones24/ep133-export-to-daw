@@ -7,6 +7,10 @@ import {
   TE_SYSEX_FILE_LIST,
   TE_SYSEX_FILE_METADATA,
   TE_SYSEX_FILE_METADATA_GET,
+  TE_SYSEX_FILE_METADATA_SET,
+  TE_SYSEX_FILE_PUT,
+  TE_SYSEX_FILE_PUT_TYPE_DATA,
+  TE_SYSEX_FILE_PUT_TYPE_INIT,
 } from './constants';
 import { parseNullTerminatedString, writeStringToView } from './utils';
 
@@ -171,4 +175,50 @@ export function parseGetMetadataResponse(data: Uint8Array) {
   const metadata = parseNullTerminatedString(data, 2);
 
   return { page, metadata };
+}
+
+export function buildSysExFileSetMetadataRequest(fileId: number, metadata: Record<string, any>) {
+  const json = JSON.stringify(metadata);
+  const buffer = new Uint8Array(4 + json.length + 1);
+  const view = new DataView(buffer.buffer);
+
+  view.setUint8(0, TE_SYSEX_FILE_METADATA);
+  view.setUint8(1, TE_SYSEX_FILE_METADATA_SET);
+  view.setUint16(2, fileId);
+  writeStringToView(view, 4, json, true);
+
+  return buffer;
+}
+
+export function buildSysExPutFileInitRequest(
+  fileId: number,
+  parentId: number,
+  flags: number,
+  fileSize: number,
+  fileName: string,
+) {
+  const buffer = new Uint8Array(11 + fileName.length + 1);
+  const view = new DataView(buffer.buffer);
+
+  view.setUint8(0, TE_SYSEX_FILE_PUT);
+  view.setUint8(1, TE_SYSEX_FILE_PUT_TYPE_INIT);
+  view.setUint8(2, flags);
+  view.setUint16(3, fileId);
+  view.setUint16(5, parentId);
+  view.setUint32(7, fileSize);
+  writeStringToView(view, 11, fileName, true);
+
+  return buffer;
+}
+
+export function buildSysExPutFileDataRequest(page: number, data: Uint8Array) {
+  const buffer = new Uint8Array(4 + data.length);
+  const view = new DataView(buffer.buffer);
+
+  view.setUint8(0, TE_SYSEX_FILE_PUT);
+  view.setUint8(1, TE_SYSEX_FILE_PUT_TYPE_DATA);
+  view.setUint16(2, page);
+  buffer.set(data, 4);
+
+  return buffer;
 }

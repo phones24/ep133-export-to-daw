@@ -174,6 +174,17 @@ export type ExporterParams = {
   allScenes?: boolean; // export all scenes
   selectedScenes?: string[]; // export only selected scenes (when allScenes is false)
   customSceneNames?: Record<string, string>;
+  groupAudio?: GroupAudioClip[]; // recorded audio of each group, midi tracks will be muted
+};
+
+export type GroupAudioClip = {
+  scene: string;
+  group: Group;
+  fileName: string;
+  data: Blob;
+  beats: number;
+  frames: number;
+  sampleRate: number;
 };
 
 export type SoundInfo = {

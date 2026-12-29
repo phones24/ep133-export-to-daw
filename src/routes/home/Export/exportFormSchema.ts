@@ -23,6 +23,8 @@ export const exportFormSchema = z.object({
   sendEffects: z.boolean(),
   allScenes: z.boolean(),
   selectedScenes: z.array(z.string()),
+  recordGroupAudio: z.boolean(),
+  scratchProjectId: z.string(),
 });
 
 export type ExportFormValues = z.infer<typeof exportFormSchema>;
@@ -38,4 +40,6 @@ export const PERSISTED_FIELDS: (keyof ExportFormValues)[] = [
   'drumRackGroupC',
   'drumRackGroupD',
   'sendEffects',
+  'recordGroupAudio',
+  'scratchProjectId',
 ];

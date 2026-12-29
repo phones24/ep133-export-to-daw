@@ -1,11 +1,19 @@
-import { TE_SYSEX_FILE, TE_SYSEX_FILE_FILE_TYPE_FILE } from './constants';
+import {
+  TE_SYSEX_FILE,
+  TE_SYSEX_FILE_FILE_TYPE_FILE,
+  TE_SYSEX_FILE_INIT_FLAG_WRITE,
+  TE_SYSEX_FILE_PUT_FLAGS_PROJECT,
+} from './constants';
 import { sendSysexToDevice } from './device';
 import {
   buildSysExFileGetMetadataRequest,
   buildSysExFileInitRequest,
   buildSysExFileListRequest,
+  buildSysExFileSetMetadataRequest,
   buildSysExGetFileDataRequest,
   buildSysExGetFileInitRequest,
+  buildSysExPutFileDataRequest,
+  buildSysExPutFileInitRequest,
   parseGetMetadataResponse,
   parseSysExFileListResponse,
   parseSysExGetFileDataResponse,
@@ -13,6 +21,11 @@ import {
 } from './fsSysex';
 import { TEFile, TEFileNode } from './types';
 import { crc32, sanitizeBrokenJson } from './utils';
+
+const MAX_RESPONSE_LENGTH = 4 * 1024 * 1024;
+const DEFAULT_DEVICE_CHUNK_SIZE = 512;
+const WRITE_TIMEOUT_MS = 20_000;
+const PUT_FRAME_OVERHEAD = 18;
 
 const fileNodesCache: Record<string, TEFileNode> = {};
 
@@ -143,7 +156,10 @@ async function getFileListInternal(
   return filesList;
 }
 
-export async function getFileMetadata<T extends Record<string, any>>(nodeId: number, pages = null) {
+export async function getFileMetadata<T extends Record<string, any>>(
+  nodeId: number,
+  pages: string[] | null = null,
+) {
   const result: T = {} as T;
 
   for (const pageSelector of pages || [null]) {
@@ -195,5 +211,95 @@ export async function getFileNodeByPath(path: string) {
 export function resetFileCache() {
   for (const key in fileNodesCache) {
     delete fileNodesCache[key];
+  }
+}
+
+async function initFileWriteSession() {
+  const response = await sendSysexToDevice(
+    TE_SYSEX_FILE,
+    buildSysExFileInitRequest(MAX_RESPONSE_LENGTH, TE_SYSEX_FILE_INIT_FLAG_WRITE),
+  );
+
+  if (!response || response.rawData.length < 5) {
+    return DEFAULT_DEVICE_CHUNK_SIZE;
+  }
+
+  const { rawData } = response;
+  const view = new DataView(rawData.buffer, rawData.byteOffset, rawData.byteLength);
+
+  return view.getUint32(1) || DEFAULT_DEVICE_CHUNK_SIZE;
+}
+
+export function getPutPageSize(deviceChunkSize: number) {
+  const available = deviceChunkSize - PUT_FRAME_OVERHEAD;
+
+  if (available < 8) {
+    throw new Error(`Unsupported device chunk size ${deviceChunkSize}`);
+  }
+
+  return available - Math.floor(available / 8);
+}
+
+export async function putProjectArchive(
+  nodeId: number,
+  parentId: number,
+  fileName: string,
+  data: Uint8Array,
+) {
+  const pageSize = getPutPageSize(await initFileWriteSession());
+
+  const response = await sendSysexToDevice(
+    TE_SYSEX_FILE,
+    buildSysExPutFileInitRequest(
+      nodeId,
+      parentId,
+      TE_SYSEX_FILE_PUT_FLAGS_PROJECT,
+      data.length,
+      fileName,
+    ),
+    WRITE_TIMEOUT_MS,
+  );
+
+  if (response && response.rawData.length >= 2) {
+    const returnedId = (response.rawData[0] << 8) | response.rawData[1];
+    if (returnedId !== nodeId) {
+      throw new Error(`Device opened file ${returnedId} for writing, expected ${nodeId}`);
+    }
+  }
+
+  let page = 0;
+
+  for (let offset = 0; offset < data.length; offset += pageSize) {
+    await sendSysexToDevice(
+      TE_SYSEX_FILE,
+      buildSysExPutFileDataRequest(page, data.subarray(offset, offset + pageSize)),
+      WRITE_TIMEOUT_MS,
+    );
+    page += 1;
+  }
+
+  await sendSysexToDevice(
+    TE_SYSEX_FILE,
+    buildSysExPutFileDataRequest(page, new Uint8Array()),
+    WRITE_TIMEOUT_MS,
+  );
+  await initFileWriteSession();
+}
+
+export async function getActiveNode(nodeId: number) {
+  const { active } = await getFileMetadata<{ active?: number }>(nodeId, ['active']);
+
+  return active ?? null;
+}
+
+export async function setActiveNode(nodeId: number, activeNodeId: number) {
+  await sendSysexToDevice(
+    TE_SYSEX_FILE,
+    buildSysExFileSetMetadataRequest(nodeId, { active: activeNodeId }),
+  );
+
+  const active = await getActiveNode(nodeId);
+  if (active !== activeNodeId) {
+    throw new Error(`Device did not switch projects (active ${active}, expected ${activeNodeId})`);
   }
 }

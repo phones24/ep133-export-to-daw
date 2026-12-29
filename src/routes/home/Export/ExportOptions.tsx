@@ -6,6 +6,7 @@ import CheckboxField from '~/components/form/CheckboxField';
 import useProject from '~/hooks/useProject';
 import { hasMultipleNoteVariations } from '~/lib/utils';
 import { ExportFormValues } from './exportFormSchema';
+import GroupAudioOptions from './GroupAudioOptions';
 
 function ExportOptions({ disabled = false }: { disabled?: boolean }) {
   const { control } = useFormContext<ExportFormValues>();
@@ -89,6 +90,7 @@ function ExportOptions({ disabled = false }: { disabled?: boolean }) {
 
       {format === 'ableton' && (
         <>
+          <GroupAudioOptions disabled={disabled} />
           <CheckboxField
             name="includeArchivedSamples"
             title="Include samples"

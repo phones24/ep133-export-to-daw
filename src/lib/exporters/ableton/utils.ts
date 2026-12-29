@@ -35,6 +35,7 @@ const templateCache: Record<string, any> = {};
 
 const templateMap: Record<string, () => Promise<any>> = {
   midiClip: () => import('./templates/midiClip.xml?raw'),
+  audioClip: () => import('./templates/audioClip.xml?raw'),
   midiTrack: () => import('./templates/midiTrack.xml?raw'),
   project: () => import('./templates/project.xml?raw'),
   simpler: () => import('./templates/simpler.xml?raw'),

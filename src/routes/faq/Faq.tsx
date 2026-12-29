@@ -17,7 +17,7 @@ const faqContent = [
   {
     question: 'Can I export audio for individual tracks with this tool?',
     answer:
-      "<p>No. If you're thinking of something like Overbridge - it is not possible, the device cannot stream multichannel audio directly to your DAW. You need to record tracks manually, one by one, muting the others.</p>",
+      '<p>Yes, per group. Choose the Ableton format in the export dialog and enable "Record real audio of each group". The device can only stream one stereo mix over USB, so the tool plays every scene once per group and records it in real time, with effects. The recordings are added to the Ableton project as audio tracks, and the MIDI tracks are muted. It works with the EP-133 on OS 2.5 or newer.</p><p>To solo a group, the tool temporarily overwrites a project slot of your choice and restores it afterwards. Make a full backup with the official EP Sample Tool first. Individual pads still have to be recorded manually.</p>',
   },
   {
     question: 'I found a bug or the page crashed. What should I do?',
