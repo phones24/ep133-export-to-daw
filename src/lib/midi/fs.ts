@@ -64,6 +64,10 @@ export async function getFile(
     pageIndex = chunkResponse.nextPage;
   }
 
+  if (bytesRead < totalRemaining) {
+    throw new Error(`Incomplete file: got ${bytesRead} of ${totalRemaining} bytes`);
+  }
+
   const length = chunks.reduce((acc, buf) => acc + buf.length, 0);
   const combined = new Uint8Array(length);
   let bufOffset = 0;

@@ -221,7 +221,7 @@ export async function sendSysexToDevice(
 ): Promise<TESysexMessage | null> {
   return new Promise<TESysexMessage | null>((resolve, reject) => {
     if (!deviceOutputPort || !deviceInputPort) {
-      reject('No device output port available');
+      reject(new Error('No device output port available'));
       return;
     }
 
@@ -229,7 +229,7 @@ export async function sendSysexToDevice(
 
     const timeoutHandler = () => {
       messageHandler.delete(currentRequestId);
-      reject(`Timeout waiting for sysex response for request ${currentRequestId}`);
+      reject(new Error(`Timeout waiting for sysex response for request ${currentRequestId}`));
     };
 
     const timeoutId = setTimeout(timeoutHandler, timeoutMs);
@@ -251,9 +251,9 @@ export async function sendSysexToDevice(
       if (response.status === TE_SYSEX.STATUS_OK) {
         resolve(response);
       } else if (response.status === TE_SYSEX.STATUS_SPECIFIC_SUCCESS_START) {
-        reject('Partial response handling not implemented yet');
+        reject(new Error('Partial response handling not implemented yet'));
       } else {
-        reject(`Received error status in sysex response: ${JSON.stringify(response)}`);
+        reject(new Error(`Device returned an error: ${response.hStatus} (${response.status})`));
       }
     };
 
